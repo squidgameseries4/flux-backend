@@ -8,8 +8,44 @@ const { hashPassword, checkPassword, signToken, required } = require("../auth");
 const router = express.Router();
 const now = () => Date.now();
 
+/* Social links a channel can show on its About page. */
+const PLATFORMS = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  facebook: "Facebook",
+  threads: "Threads",
+  youtube: "YouTube",
+  x: "X",
+};
+
+function parseSocials(raw) {
+  try {
+    const arr = JSON.parse(raw || "[]");
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(s => s && PLATFORMS[s.platform] && typeof s.url === "string" && s.url)
+      .map(s => ({ platform: s.platform, url: s.url }));
+  } catch (e) { return []; }
+}
+
+/* Validate an incoming socials array from the client; returns a clean array or null if invalid. */
+function cleanSocials(input) {
+  if (!Array.isArray(input)) return null;
+  const out = [], seen = new Set();
+  for (const s of input.slice(0, 6)) {
+    if (!s || !PLATFORMS[s.platform]) continue;
+    let url = String(s.url || "").trim().slice(0, 300);
+    if (!url) continue;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(url)) continue;
+    if (seen.has(s.platform)) continue;
+    seen.add(s.platform);
+    out.push({ platform: s.platform, url });
+  }
+  return out;
+}
+
 function publicUser(u) {
-  return { id: u.id, name: u.name, handle: u.handle, avatar_url: u.avatar_url, banner_url: u.banner_url || '', bio: u.bio, created_at: u.created_at };
+  return { id: u.id, name: u.name, handle: u.handle, avatar_url: u.avatar_url, banner_url: u.banner_url || '', bio: u.bio, socials: parseSocials(u.socials), created_at: u.created_at };
 }
 
 // POST /api/auth/signup {name, handle, password}
@@ -55,6 +91,11 @@ router.patch("/me", required, async (req, res) => {
   if (req.body.bio !== undefined) { updates.push("bio=?"); params.push(String(req.body.bio || "").trim().slice(0, 300)); }
   if (req.body.avatar_url !== undefined) { updates.push("avatar_url=?"); params.push(String(req.body.avatar_url || "").trim().slice(0, 500)); }
   if (req.body.banner_url !== undefined) { updates.push("banner_url=?"); params.push(String(req.body.banner_url || "").trim().slice(0, 500)); }
+  if (req.body.socials !== undefined) {
+    const clean = cleanSocials(req.body.socials);
+    if (!clean) return res.status(400).json({ ok: false, error: "Invalid social links" });
+    updates.push("socials=?"); params.push(JSON.stringify(clean));
+  }
   if (req.body.handle !== undefined) {
     let handle = String(req.body.handle || "").trim().slice(0, 40);
     if (handle && !handle.startsWith("@")) handle = "@" + handle;
@@ -95,4 +136,4 @@ router.delete("/me", required, async (req, res) => {
   }
 });
 
-module.exports = { router, publicUser };
+module.exports = { router, publicUser, PLATFORMS, parseSocials };
