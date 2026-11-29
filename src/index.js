@@ -8,6 +8,7 @@ const path = require("path");
 require("./db"); // creates schema
 const db = require("./db");
 const { UPLOAD_DIR } = require("./uploads");
+const { PLATFORMS, parseSocials } = require("./routes/auth");
 
 const app = express();
 app.use(cors());
@@ -126,8 +127,9 @@ app.get(["/@:handle","/c/:handle"], async (req, res) => {
     const bio = u.bio || "";
     let bioShort = bio;
     if (bio.length > 46) { bioShort = bio.slice(0, 46); const sp = bioShort.lastIndexOf(" "); if (sp > 20) bioShort = bioShort.slice(0, sp); }
+    const handlePath = u.handle.startsWith("@") ? u.handle : "@" + u.handle;
     const bioHtml = !bio ? "" : bio.length <= 46 ? `<div class="bio">${esc(bio)}</div>`
-      : `<div class="bio"><span id="bshort" class="bshort"><span class="bclip">${esc(bioShort)}</span><button class="more" onclick="bd(1)">...more</button></span><span id="bfull" style="display:none">${esc(bio)} <button class="more" onclick="bd(0)">Show less</button></span></div>`;
+      : `<div class="bio"><span class="bshort"><span class="bclip">${esc(bioShort)}</span><a class="more" href="/${esc(handlePath)}/about">...more</a></span></div>`;
     const plHtml = pls.length ? pls.map(pl => `<div class="pl"><div class="plhead"><b>${esc(pl.name)}</b><small>${pl.items.length} videos</small></div>` +
       (pl.items.length ? `<div class="grid">${pl.items.map(vcard).join('')}</div>` : `<div class="empty">Empty playlist.</div>`) + `</div>`).join('')
       : `<div class="empty">No playlists yet.</div>`;
@@ -147,7 +149,7 @@ app.get(["/@:handle","/c/:handle"], async (req, res) => {
 .bio{color:#e6e8ee;font-size:14px;margin-top:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:break-word;max-width:640px}
 .bshort{display:flex;align-items:baseline;gap:8px;max-width:100%}
 .bclip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.more{background:none;border:0;color:#aaa;font-weight:700;cursor:pointer;padding:0;font-size:13.5px}
+.more{background:none;border:0;color:#aaa;font-weight:700;cursor:pointer;padding:0;font-size:13.5px;text-decoration:none}
 .more:hover{color:#fff}
 .subbtn{background:#fff;color:#0E0F13;border:0;border-radius:99px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer;flex:none;transition:background .15s,transform .15s}
 .subbtn:hover{background:#e8e8e8}.subbtn:active{transform:scale(.97)}
@@ -199,10 +201,62 @@ h2{font-size:17px;font-weight:700;margin:28px 0 14px;color:#fff}
 <script>
 function play(el){if(el.dataset.done)return;el.dataset.done='1';var v=document.createElement('video');v.src=el.dataset.src;v.controls=true;v.autoplay=true;v.playsInline=true;if(el.dataset.poster)v.poster=el.dataset.poster;el.innerHTML='';el.appendChild(v);var p=v.play();if(p&&p.catch)p.catch(function(){});}
 function tab(k){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.k===k));document.querySelectorAll('.pane').forEach(p=>p.style.display=p.id==='pane-'+k?'':'none');window.scrollTo(0,0);}
-function bd(f){document.getElementById('bshort').style.display=f?'none':'';document.getElementById('bfull').style.display=f?'':'none';}
 function sharePage(){var u=location.href;if(navigator.share){navigator.share({title:document.title,url:u}).catch(function(){});}else if(navigator.clipboard){navigator.clipboard.writeText(u);var t=document.getElementById('toast');t.textContent='Link copied';t.className='show';setTimeout(function(){t.className='';},2000);}}
 function sub(){var t=document.getElementById('toast');t.textContent='Open the Flox app and log in to subscribe to this channel';t.className='show';setTimeout(function(){t.className='';},2600);}
 </script></body></html>`);
+  } catch (e) { console.error(e); res.status(500).send("Server error"); }
+});
+
+// public channel About page: /@handle/about (YouTube-style) and /c/:handle/about
+app.get(["/@:handle/about", "/c/:handle/about"], async (req, res) => {
+  try {
+    const handle = String(req.params.handle || "").replace(/^@/, "").slice(0, 40);
+    const u = await db.prepare("SELECT * FROM users WHERE lower(handle)=lower(?) OR lower(handle)=lower(?)").get(handle, "@" + handle);
+    if (!u) return res.status(404).send("<!doctype html><body style='background:#0E0F13;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh'><h1>Channel not found</h1></body>");
+    const esc = x => String(x ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+    const handlePath = u.handle.startsWith("@") ? u.handle : "@" + u.handle;
+    const socials = parseSocials(u.socials);
+    const vViews = Number((await db.prepare("SELECT COALESCE(SUM(views),0) t FROM videos WHERE user_id=?").get(u.id)).t);
+    const sViews = Number((await db.prepare("SELECT COALESCE(SUM(views),0) t FROM shorts WHERE user_id=?").get(u.id)).t);
+    const totalViews = vViews + sViews;
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const jd = new Date(Number(u.created_at) || Date.now());
+    const joined = "Joined " + jd.getDate() + " " + MONTHS[jd.getMonth()] + " " + jd.getFullYear();
+    const ICONS = {
+      instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/>',
+      tiktok: '<path d="M14 4v10.8a3.8 3.8 0 1 1-3.2-3.65"/><path d="M14 4c.35 2.7 2.2 4.55 4.9 4.85"/>',
+      facebook: '<path d="M15.5 8.2H18V4.8h-2.5A4.3 4.3 0 0 0 11.2 9v2.3H8.8v3.4h2.4v5.5h3.4v-5.5h2.4l.5-3.4h-2.9V9c0-.5.4-.8.9-.8z" fill="currentColor" stroke="none"/>',
+      threads: '<circle cx="12" cy="12" r="3.6"/><path d="M15.6 12v1.6a2.6 2.6 0 0 0 5.2 0V12a8.8 8.8 0 1 0-3.3 7.5"/>',
+      youtube: '<rect x="2.8" y="6" width="18.4" height="12.5" rx="3.5"/><path d="M10.4 9.6l4.8 2.65-4.8 2.65z" fill="currentColor" stroke="none"/>',
+      x: '<path d="M4.5 4.5l15 15M19.5 4.5l-15 15"/>',
+      globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5s1.2-6.2 3.6-8.5z"/>',
+      info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
+      chart: '<path d="M4 19.5h16"/><path d="M5 15.5l4.5-5 3.5 3L18.5 7"/><path d="M14.8 7h3.7v3.7"/>'
+    };
+    const icon = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none">${ICONS[k] || ICONS.globe}</svg>`;
+    const dispUrl = url => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+    const linkRows = socials.map(s => `<a class="irow link" href="${esc(s.url)}" target="_blank" rel="noopener">${icon(s.platform)}<span>${esc(dispUrl(s.url))}</span></a>`).join("");
+    const chanDisp = (req.get("host") || "") + "/" + handlePath;
+    res.send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(u.name)} — About — Flox</title><style>
+*{box-sizing:border-box;margin:0}body{background:#0E0F13;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.abar{display:flex;align-items:center;gap:18px;padding:14px 20px;max-width:760px;margin:auto}
+.back{color:#fff;text-decoration:none;font-size:22px;line-height:1;padding:4px}
+.aname{font-size:19px;font-weight:700}
+.awrap{max-width:760px;margin:auto;padding:6px 24px 56px}
+.awrap h2{font-size:21px;font-weight:800;margin:28px 0 14px}
+.awrap h2:first-child{margin-top:10px}
+.adesc{font-size:15px;line-height:1.65;color:#e9ebf0;white-space:pre-wrap;overflow-wrap:break-word}
+.adesc.none{color:#9aa0ab}
+.irow{display:flex;align-items:center;gap:16px;padding:11px 0;color:#fff;text-decoration:none;font-size:15px}
+.irow.link span{color:#7db3ff}
+.irow.link:hover span{text-decoration:underline}
+</style></head><body><div class="abar"><a class="back" href="/${esc(handlePath)}" aria-label="Back">&#8592;</a><span class="aname">${esc(u.name)}</span></div><div class="awrap">
+<h2>Description</h2>${u.bio ? `<div class="adesc">${esc(u.bio)}</div>` : `<div class="adesc none">No description yet.</div>`}
+<h2>More info</h2>
+${linkRows}<a class="irow link" href="/${esc(handlePath)}">${icon("globe")}<span>${esc(chanDisp)}</span></a>
+<div class="irow">${icon("info")}<span>${joined}</span></div>
+<div class="irow">${icon("chart")}<span>${totalViews.toLocaleString("en-US")} views</span></div>
+</div></body></html>`);
   } catch (e) { console.error(e); res.status(500).send("Server error"); }
 });
 

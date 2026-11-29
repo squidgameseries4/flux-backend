@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT DEFAULT '',
   banner_url TEXT DEFAULT '',
   bio TEXT DEFAULT '',
+  socials TEXT DEFAULT '[]',
   created_at BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS videos (
@@ -210,6 +211,7 @@ CREATE TABLE IF NOT EXISTS qbk_signals (
   kind TEXT NOT NULL DEFAULT 'signal',
   result TEXT,
   net REAL,
+  detail TEXT,
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_qbk_signals_qid ON qbk_signals(qid, id);
@@ -237,6 +239,8 @@ if (process.env.PG_MEM === "1") {
   db.ready = (async () => {
     for (const st of splitStatements(schema("SERIAL PRIMARY KEY"))) await pool.query(st);
     await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_url TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS socials TEXT DEFAULT '[]'");
+    await pool.query("ALTER TABLE qbk_signals ADD COLUMN IF NOT EXISTS detail TEXT");
   })();
 } else if (process.env.DATABASE_URL) {
   /* Real Postgres. */
@@ -246,10 +250,12 @@ if (process.env.PG_MEM === "1") {
   db = makePg(pool, false);
   db.ready = (async () => {
     for (const st of splitStatements(schema("SERIAL PRIMARY KEY"))) await pool.query(st);
+    try { await pool.query("ALTER TABLE users ADD COLUMN socials TEXT DEFAULT '[]'"); } catch (e) {}
     try { await pool.query("ALTER TABLE servers ADD COLUMN description TEXT DEFAULT ''"); } catch (e) {}
     try { await pool.query("ALTER TABLE servers ADD COLUMN is_public INTEGER DEFAULT 1"); } catch (e) {}
     try { await pool.query("ALTER TABLE shorts ADD COLUMN made_for_kids INTEGER DEFAULT 0"); } catch (e) {}
     try { await pool.query("ALTER TABLE shorts ADD COLUMN location TEXT DEFAULT ''"); } catch (e) {}
+    try { await pool.query("ALTER TABLE qbk_signals ADD COLUMN detail TEXT"); } catch (e) {}
     console.log("Postgres schema ready");
   })().catch(e => { console.error("pg schema failed", e); process.exit(1); });
 } else {
@@ -260,10 +266,12 @@ if (process.env.PG_MEM === "1") {
   sq.exec("PRAGMA journal_mode = WAL;");
   sq.exec(schema("INTEGER PRIMARY KEY AUTOINCREMENT"));
   try { sq.exec("ALTER TABLE users ADD COLUMN banner_url TEXT DEFAULT ''"); } catch (e) {}
+  try { sq.exec("ALTER TABLE users ADD COLUMN socials TEXT DEFAULT '[]'"); } catch (e) {}
   try { sq.exec("ALTER TABLE servers ADD COLUMN description TEXT DEFAULT ''"); } catch (e) {}
   try { sq.exec("ALTER TABLE servers ADD COLUMN is_public INTEGER DEFAULT 1"); } catch (e) {}
   try { sq.exec("ALTER TABLE shorts ADD COLUMN made_for_kids INTEGER DEFAULT 0"); } catch (e) {}
   try { sq.exec("ALTER TABLE shorts ADD COLUMN location TEXT DEFAULT ''"); } catch (e) {}
+  try { sq.exec("ALTER TABLE qbk_signals ADD COLUMN detail TEXT"); } catch (e) {}
   db = {
     isPg: false,
     prepare(sql) {
