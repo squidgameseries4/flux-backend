@@ -125,9 +125,9 @@ app.get(["/@:handle","/c/:handle"], async (req, res) => {
     const avSm = u.avatar_url ? `<img class="avsm" src="${esc(u.avatar_url)}" alt="">` : `<div class="avsm" style="background:#7C6CF0">${esc((u.name||"?")[0].toUpperCase())}</div>`;
     const bio = u.bio || "";
     let bioShort = bio;
-    if (bio.length > 120) { bioShort = bio.slice(0, 120); const sp = bioShort.lastIndexOf(" "); if (sp > 60) bioShort = bioShort.slice(0, sp); }
-    const bioHtml = !bio ? "" : bio.length <= 120 ? `<div class="bio">${esc(bio)}</div>`
-      : `<div class="bio"><span id="bshort">${esc(bioShort)}&hellip; <button class="more" onclick="bd(1)">...more</button></span><span id="bfull" style="display:none">${esc(bio)} <button class="more" onclick="bd(0)">Show less</button></span></div>`;
+    if (bio.length > 46) { bioShort = bio.slice(0, 46); const sp = bioShort.lastIndexOf(" "); if (sp > 20) bioShort = bioShort.slice(0, sp); }
+    const bioHtml = !bio ? "" : bio.length <= 46 ? `<div class="bio">${esc(bio)}</div>`
+      : `<div class="bio"><span id="bshort" class="bshort"><span class="bclip">${esc(bioShort)}</span><button class="more" onclick="bd(1)">...more</button></span><span id="bfull" style="display:none">${esc(bio)} <button class="more" onclick="bd(0)">Show less</button></span></div>`;
     const plHtml = pls.length ? pls.map(pl => `<div class="pl"><div class="plhead"><b>${esc(pl.name)}</b><small>${pl.items.length} videos</small></div>` +
       (pl.items.length ? `<div class="grid">${pl.items.map(vcard).join('')}</div>` : `<div class="empty">Empty playlist.</div>`) + `</div>`).join('')
       : `<div class="empty">No playlists yet.</div>`;
@@ -145,6 +145,8 @@ app.get(["/@:handle","/c/:handle"], async (req, res) => {
 .cinfo{flex:1;min-width:0}h1{font-size:clamp(21px,4.5vw,28px);line-height:1.2;font-weight:800;letter-spacing:-.01em}
 .mut{color:#aaa;font-size:13.5px;margin-top:5px}
 .bio{color:#e6e8ee;font-size:14px;margin-top:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:break-word;max-width:640px}
+.bshort{display:flex;align-items:baseline;gap:8px;max-width:100%}
+.bclip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .more{background:none;border:0;color:#aaa;font-weight:700;cursor:pointer;padding:0;font-size:13.5px}
 .more:hover{color:#fff}
 .subbtn{background:#fff;color:#0E0F13;border:0;border-radius:99px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer;flex:none;transition:background .15s,transform .15s}
