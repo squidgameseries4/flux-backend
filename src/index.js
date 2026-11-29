@@ -235,7 +235,7 @@ app.get(["/@:handle/about", "/c/:handle/about"], async (req, res) => {
     };
     const icon = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none">${ICONS[k] || ICONS.globe}</svg>`;
     const dispUrl = url => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-    const linkRows = socials.map(s => `<a class="irow link" href="${esc(s.url)}" target="_blank" rel="noopener">${icon(s.platform)}<span>${esc(dispUrl(s.url))}</span></a>`).join("");
+    const socIcons = socials.length ? `<div class="socicons">${socials.map(s => `<a class="socbtn" href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(PLATFORMS[s.platform] || s.platform)}" title="${esc(PLATFORMS[s.platform] || s.platform)}">${icon(s.platform)}</a>`).join("")}</div>` : "";
     const chanDisp = (req.get("host") || "") + "/" + handlePath;
     res.send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(u.name)} — About — Flox</title><style>
 *{box-sizing:border-box;margin:0}body{background:#0E0F13;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -250,10 +250,13 @@ app.get(["/@:handle/about", "/c/:handle/about"], async (req, res) => {
 .irow{display:flex;align-items:center;gap:16px;padding:11px 0;color:#fff;text-decoration:none;font-size:15px}
 .irow.link span{color:#7db3ff}
 .irow.link:hover span{text-decoration:underline}
+.socicons{display:flex;gap:12px;flex-wrap:wrap;padding:4px 0 8px}
+.socbtn{width:46px;height:46px;border-radius:50%;background:#1C1F27;border:1px solid #2E3440;display:grid;place-items:center;color:#fff;text-decoration:none;transition:background .15s}
+.socbtn:hover{background:#262A35}
 </style></head><body><div class="abar"><a class="back" href="/${esc(handlePath)}" aria-label="Back">&#8592;</a><span class="aname">${esc(u.name)}</span></div><div class="awrap">
 <h2>Description</h2>${u.bio ? `<div class="adesc">${esc(u.bio)}</div>` : `<div class="adesc none">No description yet.</div>`}
 <h2>More info</h2>
-${linkRows}<a class="irow link" href="/${esc(handlePath)}">${icon("globe")}<span>${esc(chanDisp)}</span></a>
+${socIcons}<a class="irow link" href="/${esc(handlePath)}">${icon("globe")}<span>${esc(chanDisp)}</span></a>
 <div class="irow">${icon("info")}<span>${joined}</span></div>
 <div class="irow">${icon("chart")}<span>${totalViews.toLocaleString("en-US")} views</span></div>
 </div></body></html>`);
