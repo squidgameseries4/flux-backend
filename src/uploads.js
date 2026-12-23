@@ -73,11 +73,24 @@ const upload = multer({
 
 /* Persist a multer file and return its public URL. Async: in cloud mode the
    temp file is streamed to the bucket (low memory: streams, not buffers). */
-async function fileUrl(req, file) {
+async function fileUrl(req, file, opts) {
   // Faststart optimization for videos: moves moov atom to front so playback
   // starts instantly without downloading the whole file (YouTube does this)
   if (file.mimetype && file.mimetype.startsWith("video/")) {
     try { await faststart(file.path); } catch (e) { /* keep original on failure */ }
+  }
+  // Thumbnails were stored as ~1 MB PNGs; a feed of 23 meant ~23 MB of thumbs.
+  // Shrink thumbs to max 640px wide JPEG (~30-60 KB) before storing.
+  if (opts && opts.thumb && file.mimetype && file.mimetype.startsWith("image/")) {
+    try {
+      const shrunk = await shrinkThumb(file.path);
+      if (shrunk) {
+        try { fs.unlinkSync(file.path); } catch (e) {}
+        file.path = shrunk;
+        file.filename = file.filename.replace(/\.[^.]*$/, "") + ".jpg";
+        file.mimetype = "image/jpeg";
+      }
+    } catch (e) { /* keep original on failure */ }
   }
   if (!S3) return "/uploads/" + file.filename;
   try {
@@ -149,6 +162,23 @@ function genThumb(videoPath) {
           try { fs.accessSync(thumbPath); resolve(thumbPath); return; } catch (e) {}
         }
         try { fs.unlinkSync(thumbPath); } catch (e) {}
+        resolve(null);
+      });
+  });
+}
+
+function shrinkThumb(filePath) {
+  return new Promise((resolve) => {
+    const { execFile } = require("child_process");
+    const out = filePath + ".small.jpg";
+    execFile("ffmpeg", ["-y", "-i", filePath, "-vf", "scale='min(640,iw)':-2", "-q:v", "4", out],
+      { timeout: 30000 }, (err) => {
+        if (!err) {
+          try {
+            if (fs.statSync(out).size < fs.statSync(filePath).size) { resolve(out); return; }
+          } catch (e) {}
+        }
+        try { fs.unlinkSync(out); } catch (e) {}
         resolve(null);
       });
   });
