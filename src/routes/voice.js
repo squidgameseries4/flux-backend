@@ -27,7 +27,7 @@ function prune(r) {
 }
 function participants(r) {
   return [...r.entries()].map(([peerId, p]) => ({
-    peerId, userId: p.userId, name: p.name, handle: p.handle, muted: !!p.muted,
+    peerId, userId: p.userId, name: p.name, handle: p.handle, avatar: p.avatar || "", muted: !!p.muted,
   }));
 }
 async function canJoin(req, serverId) {
@@ -52,10 +52,12 @@ router.post("/voice/:serverId/join", required, async (req, res) => {
   for (const [pid, p] of r) if (p.userId === req.user.id && pid !== peerId) r.delete(pid);
   if (!r.has(peerId) && r.size >= MAX_PEERS)
     return res.status(409).json({ ok: false, error: "Voice room is full (max " + MAX_PEERS + " people for now)" });
+  const meUser = await db.prepare("SELECT id, name, handle, avatar_url FROM users WHERE id=?").get(req.user.id);
   r.set(peerId, {
     userId: req.user.id,
-    name: req.user.name || "Member",
-    handle: req.user.handle || "",
+    name: (meUser && meUser.name) || req.user.name || "Member",
+    handle: (meUser && meUser.handle) || req.user.handle || "",
+    avatar: (meUser && meUser.avatar_url) || "",
     muted: false,
     lastSeen: Date.now(),
     queue: (r.get(peerId) || {}).queue || [],
