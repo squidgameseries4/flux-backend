@@ -10,6 +10,7 @@
 const express = require("express");
 const db = require("../db");
 const { required } = require("../auth");
+const { sendCallPush } = require("../fcm");
 
 const router = express.Router();
 const MAX_PEERS = 8;
@@ -112,6 +113,22 @@ router.get("/voice/:serverId", required, async (req, res) => {
   res.json({ ok: true, participants: participants(r), maxPeers: MAX_PEERS });
 });
 
+// POST /api/push/token {token} — register this phone for call ringing push
+router.post("/push/token", required, async (req, res) => {
+  const token = String((req.body && req.body.token) || "").slice(0, 512);
+  if (!token) return res.status(400).json({ ok: false, error: "token required" });
+  const now = Date.now();
+  const existing = await db.prepare("SELECT id FROM push_tokens WHERE token=?").get(token);
+  if (existing) {
+    await db.prepare("UPDATE push_tokens SET user_id=?, updated_at=? WHERE token=?")
+      .run(req.user.id, now, token);
+  } else {
+    await db.prepare("INSERT INTO push_tokens (user_id,token,platform,created_at,updated_at) VALUES (?,?,?,?,?)")
+      .run(req.user.id, token, "android", now, now);
+  }
+  res.json({ ok: true });
+});
+
 // POST /api/voice/:serverId/invite — notify every community member + owner
 router.post("/voice/:serverId/invite", required, async (req, res) => {
   const chk = await canJoin(req, req.params.serverId);
@@ -127,6 +144,14 @@ router.post("/voice/:serverId/invite", required, async (req, res) => {
     await db.prepare("INSERT INTO notifications (user_id,type,title,body,ref_type,ref_id,created_at) VALUES (?,?,?,?,?,?,?)")
       .run(uid, "voice_call", title, body, "server", s.id, Date.now());
   }
+  // WhatsApp-style ringing: high-priority FCM data push wakes closed apps.
+  // Fire-and-forget so invite stays fast; in-app banner above is the fallback.
+  sendCallPush([...ids], {
+    type: "voice_call",
+    serverId: String(s.id),
+    community: String(s.name || "your community"),
+    inviter: String(req.user.name || "A member"),
+  }).catch((e) => console.error("call push failed", e.message));
   res.json({ ok: true, invited: ids.size });
 });
 
