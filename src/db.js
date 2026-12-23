@@ -220,6 +220,14 @@ CREATE TABLE IF NOT EXISTS qbk_bot_state (
   qid BIGINT NOT NULL UNIQUE,
   enabled INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS reports (
+  id ${pk},
+  reporter_id INTEGER NOT NULL,
+  reported_user_id INTEGER NOT NULL,
+  server_id INTEGER,
+  reason TEXT DEFAULT '',
+  created_at BIGINT NOT NULL
+);
 `;
 }
 

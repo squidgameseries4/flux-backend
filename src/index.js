@@ -53,6 +53,7 @@ app.use("/api/qbk", require("./routes/qbk").router);
 app.use("/api", require("./routes/content").router);
 app.use("/api", require("./routes/engage").router);
 app.use("/api", require("./routes/spaces").router);
+app.use("/api", require("./routes/voice").router);
 app.use("/api", require("./routes/misc").router);
 app.use("/api", require("./routes/dm").router);
 app.use("/api", require("./routes/jobs").router);
