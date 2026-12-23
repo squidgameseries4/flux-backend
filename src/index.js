@@ -14,6 +14,26 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 
+/* Gzip JSON/HTML responses (feed was 55 KB uncompressed). No new dependency:
+   intercept res.send/res.json bodies over 1 KB when the client accepts gzip. */
+const zlib = require("zlib");
+app.use((req, res, next) => {
+  if (!/\bgzip\b/.test(req.headers["accept-encoding"] || "")) return next();
+  const send = res.send.bind(res);
+  res.send = (body) => {
+    if (typeof body === "string" && body.length > 1024 && !res.get("Content-Encoding")) {
+      const gz = zlib.gzipSync(body);
+      if (!res.get("Content-Type")) res.set("Content-Type", body.trimStart().startsWith("<") ? "text/html; charset=utf-8" : "application/json; charset=utf-8");
+      res.set("Content-Encoding", "gzip");
+      res.set("Content-Length", gz.length);
+      res.set("Vary", "Accept-Encoding");
+      return send(gz);
+    }
+    return send(body);
+  };
+  next();
+});
+
 // uploaded media
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));
 
