@@ -228,6 +228,15 @@ CREATE TABLE IF NOT EXISTS reports (
   reason TEXT DEFAULT '',
   created_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_tokens (
+  id ${pk},
+  user_id INTEGER NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  platform TEXT DEFAULT 'android',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_tokens(user_id);
 `;
 }
 
